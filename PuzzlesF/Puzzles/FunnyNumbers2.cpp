@@ -196,7 +196,7 @@ struct puz_state
         return p.first >= 0 && p.first < sidelen() && p.second >= 0 && p.second < sidelen();
     }
     bool make_move(int area_id, int move_id);
-    void make_move2(int area_id, int move_id);
+    bool make_move2(int area_id, int move_id);
     int find_matches(bool init);
 
     // solve_puzzle interface
@@ -245,42 +245,52 @@ int puz_state::find_matches(bool init)
             case 0:
                 return 0;
             case 1:
-                return make_move2(area_id, move_ids[0]), 1;
+                return make_move2(area_id, move_ids[0]) ? 1 : 0;
             }
     }
     return 2;
 }
 
-void puz_state::make_move2(int area_id, int move_id)
+bool puz_state::make_move2(int area_id, int move_id)
 {
     auto& [rng, comb] = m_game->m_area2moves.at(area_id)[move_id];
     for (int i = 0; i < rng.size(); ++i) {
         auto& p = rng[i];
         char ch = comb[i];
         if (char& ch2 = cells(p); ch2 == PUZ_SPACE) {
-            ch2 = ch;
             m_pos2nums[p] = {ch};
-            ++m_distance;
+            ch2 = ch, ++m_distance;
         }
-        for (auto& os : offset) {
-            auto p2 = p + os;
-            if (auto it = m_pos2nums.find(p2); it != m_pos2nums.end())
-                boost::remove_erase(it->second, ch);
-        }
+        auto f = [&](const Position& p2) {
+            if (auto it = m_pos2nums.find(p2); it != m_pos2nums.end()) {
+                auto& nums = it->second;
+                boost::remove_erase(nums, ch);
+                if (nums.empty())
+                    return false;
+                if (nums.size() == 1)
+                    if (char& ch2 = cells(p); ch2 == PUZ_SPACE)
+                        ch2 = ch, ++m_distance;
+            }
+            return true;
+        };
+        for (auto& os : offset)
+            if (!f(p + os))
+                return false;
         auto& area = m_game->m_areas[m_game->m_pos2area.at(p)];
         for (auto& p2 : area)
-            if (p2 != p)
-                if (auto it = m_pos2nums.find(p2); it != m_pos2nums.end())
-                    boost::remove_erase(it->second, ch);
+            if (p2 != p && !f(p2))
+                return false;
     }
     m_matches.erase(area_id);
     ++m_distance;
+    return true;
 }
 
 bool puz_state::make_move(int area_id, int move_id)
 {
     m_distance = 0;
-    make_move2(area_id, move_id);
+    if (!make_move2(area_id, move_id))
+        return false;
     int m;
     while ((m = find_matches(false)) == 1);
     return m == 2;
