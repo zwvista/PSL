@@ -190,10 +190,9 @@ puz_game::puz_game(const vector<string>& strs, const xml_node& level)
         auto& moves = m_area2moves[i];
         vector<char> perm(rng.size());
         boost::iota(perm, '1');
-        char ch = '1';
         boost::remove_erase_if(rng, [&](const Position& p2) {
             char ch = cells(p2);
-            return ch == PUZ_SPACE ? false : (boost::remove_erase(perm, ch++), true);
+            return ch == PUZ_SPACE ? false : (boost::remove_erase(perm, ch), true);
         });
         do
             moves.emplace_back(rng, perm);
