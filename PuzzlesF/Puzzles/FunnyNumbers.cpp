@@ -23,13 +23,10 @@ constexpr auto PUZ_UNKNOWN = -1;
 constexpr auto offset = Position::Directions4;
 constexpr auto offset2 = Position::WallsOffset4;
 
-struct puz_numbers : set<char>
+struct puz_move
 {
-    puz_numbers() {}
-    puz_numbers(int num) {
-        for (int i = 0; i < num; ++i)
-            insert(i + '1');
-    }
+    vector<Position> m_rng;
+    vector<char> m_comb;
 };
 
 struct puz_game
@@ -41,8 +38,15 @@ struct puz_game
     vector<vector<Position>> m_areas;
     map<Position, int> m_pos2area;
     set<Position> m_horz_walls, m_vert_walls;
+    map<Position, vector<char>> m_pos2nums;
+    string m_cells;
+    map<int, vector<puz_move>> m_area2moves;
 
     puz_game(const vector<string>& strs, const xml_node& level);
+    bool is_valid(const Position& p) const {
+        return p.first >= 0 && p.first < m_sidelen && p.second >= 0 && p.second < m_sidelen;
+    }
+    char& cells(const Position& p) { return m_cells[p.first * m_sidelen + p.second]; }
 };
 
 struct puz_state2 : Position
@@ -69,9 +73,10 @@ void puz_state2::gen_children(list<puz_state2>& children) const
 }
 
 puz_game::puz_game(const vector<string>& strs, const xml_node& level)
-    : m_id(level.attribute("id").value())
-    , m_sidelen(strs.size() / 2 - 1)
-    , m_areas(m_sidelen * 2)
+: m_id(level.attribute("id").value())
+, m_sidelen(strs.size() / 2 - 1)
+, m_areas(m_sidelen * 2)
+, m_cells(m_sidelen * m_sidelen, PUZ_SPACE)
 {
     set<Position> rng;
     for (int r = 0;; ++r) {
@@ -90,7 +95,7 @@ puz_game::puz_game(const vector<string>& strs, const xml_node& level)
             if (c == m_sidelen) break;
             char ch = str_v[c * 2 + 1];
             if (ch != PUZ_SPACE)
-                m_pos2num[p] = ch;
+                cells(p) = m_pos2num[p] = ch;
             rng.insert(p);
         }
     }
@@ -105,112 +110,64 @@ puz_game::puz_game(const vector<string>& strs, const xml_node& level)
 
     for (int n = m_sidelen * 2; !rng.empty(); ++n) {
         auto smoves = puz_move_generator<puz_state2>::gen_moves({this, *rng.begin()});
-        m_areas.emplace_back();
+        auto& a = m_areas.emplace_back();
         for (auto& p : smoves) {
             m_pos2area[p] = n;
-            m_areas.back().push_back(p);
+            a.push_back(p);
             m_areas[p.first].push_back(p);
             m_areas[m_sidelen + p.second].push_back(p);
             rng.erase(p);
         }
     }
-}
 
-struct puz_state
-{
-    puz_state(const puz_game& g);
-    int sidelen() const { return m_game->m_sidelen; }
-    bool is_valid(const Position& p) const {
-        return p.first >= 0 && p.first < sidelen() && p.second >= 0 && p.second < sidelen();
-    }
-    char cells(const Position& p) const { return m_cells[p.first * sidelen() + p.second]; }
-    char& cells(const Position& p) { return m_cells[p.first * sidelen() + p.second]; }
-    bool operator<(const puz_state& x) const { return m_cells < x.m_cells; }
-    bool make_move(const Position& p, char ch);
-
-    // solve_puzzle interface
-    bool is_goal_state() const { return get_heuristic() == 0; }
-    void gen_children(list<puz_state>& children) const;
-    unsigned int get_heuristic() const { return boost::count(m_cells, PUZ_SPACE); }
-    unsigned int get_distance(const puz_state& child) const {return 1;}
-    void dump_move(ostream& out) const {}
-    ostream& dump(ostream& out) const;
-
-    const puz_game* m_game;
-    string m_cells;
-    map<int, int> m_area2sum;
-    map<Position, puz_numbers> m_pos2nums;
-};
-
-puz_state::puz_state(const puz_game& g)
-    : m_cells(g.m_sidelen * g.m_sidelen, PUZ_SPACE)
-    , m_game(&g)
-{
-    for (int r = 0; r < sidelen(); ++r)
-        for (int c = 0; c < sidelen(); ++c) {
+    for (int r = 0; r < m_sidelen; ++r)
+        for (int c = 0; c < m_sidelen; ++c) {
             Position p(r, c);
-            m_pos2nums[p] = puz_numbers(g.m_areas[g.m_pos2area.at(p)].size());
+            int num = m_areas[m_pos2area.at(p)].size();
+            for (int i = 0; i < num; ++i)
+                m_pos2nums[p].push_back(i + '1');
         }
-
-    for (int i = 0; i < sidelen() * 2; ++i)
-        m_area2sum[i] = g.m_area2num.at(i);
-
-    for (auto& [p, ch] : g.m_pos2num)
-        make_move(p, ch);
-}
-
-bool puz_state::make_move(const Position& p, char ch)
-{
-    cells(p) = ch;
-    m_pos2nums.erase(p);
-
-    auto f = [&](const Position& p2, char ch2) {
-        if (auto it = m_pos2nums.find(p2); it != m_pos2nums.end()) {
-            it->second.erase(ch2);
-            return !it->second.empty();
+    for (auto& [p, ch] : m_pos2num) {
+        m_pos2nums.erase(p);
+        for (auto& os : offset) {
+            auto p2 = p + os;
+            if (auto it = m_pos2nums.find(p2); it != m_pos2nums.end())
+                boost::remove_erase(it->second, ch);
         }
-        return true;
-    };
+        auto& area = m_areas[m_pos2area.at(p)];
+        for (auto& p2 : area)
+            if (auto it = m_pos2nums.find(p2); it != m_pos2nums.end())
+                boost::remove_erase(it->second, ch);
+    }
+    
+    for (auto& area : m_areas)
+        boost::sort(area);
 
-    for (auto& p2 : m_game->m_areas[m_game->m_pos2area.at(p)])
-        if (p2 != p && !f(p2, ch))
-            return false;
-
-    // 2. Same numbers can't touch each other horizontally or vertically across regions.
-    for (auto& os : offset)
-        if (auto p2 = p + os; is_valid(p2) && !f(p2, ch))
-            return false;
-
-    auto& [r, c] = p;
-    for (int area_id : {r, c + sidelen()}) {
-        int& sum = m_area2sum.at(area_id);
+    for (int i = 0; i < m_sidelen * 2; ++i) {
+        int& sum = m_area2num.at(i);
         if (sum == PUZ_UNKNOWN) continue;
-        sum -= ch - '0';
 
-        auto rng = m_game->m_areas[area_id];
+        auto rng = m_areas[i];
         boost::remove_erase_if(rng, [&](const Position& p2) {
-            return cells(p2) != PUZ_SPACE;
+            char ch = cells(p2);
+            return ch == PUZ_SPACE ? false : (sum -= ch - '0', true);
         });
-        int sz = rng.size();
-        vector<puz_numbers> nums2D;
+
+        vector<vector<char>> nums2D;
         for (auto& p2 : rng)
             nums2D.push_back(m_pos2nums.at(p2));
 
-        auto nums2D_result = [&] {
+        auto combs = [&] {
             auto& input = nums2D;
-            vector<vector<char>> result_nums;
-            vector<puz_numbers> result(sz);
+            vector<vector<char>> combs;
             vector<char> path;
 
             function<void(int)> backtrack = [&](int index) {
                 if (index == input.size()) {
                     if (boost::accumulate(path, 0, [&](int acc, char ch2) {
                         return acc + (ch2 - '0');
-                    }) == sum) {
-                        result_nums.push_back(path);
-                        for (int i = 0; i < sz; ++i)
-                            result[i].insert(path[i]);
-                    }
+                    }) == sum)
+                        combs.push_back(path);
                     return;
                 }
 
@@ -222,30 +179,154 @@ bool puz_state::make_move(const Position& p, char ch)
             };
 
             backtrack(0);
-            return result;
+            return combs;
         }();
-
-        for (int i = 0; i < sz; ++i) {
-            set<int> s;
-            boost::set_difference(nums2D[i], nums2D_result[i], inserter(s, s.end()));
-            for (char ch2 : s)
-                if (!f(rng[i], ch2))
-                    return false;
-        }
+        for (auto& comb : combs)
+            m_area2moves[i].emplace_back(rng, comb);
     }
 
+    for (int i = m_sidelen * 2; i < m_areas.size(); ++i) {
+        auto& rng = m_areas[i];
+        auto& moves = m_area2moves[i];
+        vector<char> perm(rng.size());
+        boost::iota(perm, '1');
+        boost::remove_erase_if(rng, [&](const Position& p2) {
+            char ch = cells(p2);
+            return ch == PUZ_SPACE ? false : (boost::remove_erase(perm, ch), true);
+        });
+        do
+            moves.emplace_back(rng, perm);
+        while (boost::next_permutation(perm));
+    }
+}
+
+struct puz_state
+{
+    puz_state(const puz_game& g);
+    int sidelen() const { return m_game->m_sidelen; }
+    char cells(const Position& p) const { return m_cells[p.first * sidelen() + p.second]; }
+    char& cells(const Position& p) { return m_cells[p.first * sidelen() + p.second]; }
+    bool operator<(const puz_state& x) const {
+        return tie(m_cells, m_matches) < tie(x.m_cells, x.m_matches);
+    }
+    bool is_valid(const Position& p) const {
+        return p.first >= 0 && p.first < sidelen() && p.second >= 0 && p.second < sidelen();
+    }
+    bool make_move_cell(const Position& p, char ch);
+    bool make_move2(int area_id, int move_id);
+    bool make_move(int area_id, int move_id);
+    int find_matches(bool init);
+
+    // solve_puzzle interface
+    bool is_goal_state() const { return get_heuristic() == 0; }
+    void gen_children(list<puz_state>& children) const;
+    unsigned int get_heuristic() const {
+        return m_matches.size() + boost::count(m_cells, PUZ_SPACE);
+    }
+    unsigned int get_distance(const puz_state& child) const { return child.m_distance; }
+    void dump_move(ostream& out) const {}
+    ostream& dump(ostream& out) const;
+
+    const puz_game* m_game;
+    map<int, vector<int>> m_matches;
+    string m_cells;
+    unsigned int m_distance = 0;
+    map<Position, vector<char>> m_pos2nums;
+};
+
+puz_state::puz_state(const puz_game& g)
+: m_game(&g), m_cells(g.m_cells), m_pos2nums(g.m_pos2nums)
+{
+    for (auto& [area_id, moves] : g.m_area2moves)
+        for (int i = 0; i < moves.size(); ++i)
+            m_matches[area_id].push_back(i);
+
+    find_matches(true);
+}
+
+int puz_state::find_matches(bool init)
+{
+    for (auto& [area_id, move_ids] : m_matches) {
+        auto& moves = m_game->m_area2moves.at(area_id);
+
+        boost::remove_erase_if(move_ids, [&](int id) {
+            auto& [rng, comb] = moves[id];
+            for (int i = 0; i < rng.size(); ++i)
+                if (auto& nums = m_pos2nums.at(rng[i]);
+                    boost::algorithm::none_of_equal(nums, comb[i]))
+                    return true;
+            return false;
+        });
+
+        if (!init)
+            switch (move_ids.size()) {
+            case 0:
+                return 0;
+            case 1:
+                return make_move2(area_id, move_ids[0]) ? 1 : 0;
+            }
+    }
+    return 2;
+}
+
+bool puz_state::make_move_cell(const Position& p, char ch)
+{
+    if (char& ch2 = cells(p); ch2 == PUZ_SPACE) {
+        m_pos2nums[p] = {ch};
+        ch2 = ch, ++m_distance;
+    }
+    auto f = [&](const Position& p2) {
+        if (auto it = m_pos2nums.find(p2); it != m_pos2nums.end()) {
+            auto& nums = it->second;
+            boost::remove_erase(nums, ch);
+            if (nums.empty())
+                return false;
+            if (nums.size() == 1)
+                if (char& ch2 = cells(p); ch2 == PUZ_SPACE)
+                    ch2 = nums[0], ++m_distance;
+        }
+        return true;
+    };
+    for (auto& os : offset)
+        if (!f(p + os))
+            return false;
+    auto& area = m_game->m_areas[m_game->m_pos2area.at(p)];
+    for (auto& p2 : area)
+        if (p2 != p && !f(p2))
+            return false;
     return true;
+}
+
+bool puz_state::make_move2(int area_id, int move_id)
+{
+    auto& [rng, comb] = m_game->m_area2moves.at(area_id)[move_id];
+    for (int i = 0; i < rng.size(); ++i)
+        if (!make_move_cell(rng[i], comb[i]))
+            return false;
+    m_matches.erase(area_id);
+    ++m_distance;
+    return true;
+}
+
+bool puz_state::make_move(int area_id, int move_id)
+{
+    m_distance = 0;
+    if (!make_move2(area_id, move_id))
+        return false;
+    int m;
+    while ((m = find_matches(false)) == 1);
+    return m == 2;
 }
 
 void puz_state::gen_children(list<puz_state>& children) const
 {
-    auto& [p, nums] = *boost::min_element(m_pos2nums, [](
-        const pair<const Position, puz_numbers>& kv1,
-        const pair<const Position, puz_numbers>& kv2) {
+    auto& [area_id, comb_ids] = *boost::min_element(m_matches, [](
+        const pair<int, vector<int>>& kv1,
+        const pair<int, vector<int>>& kv2) {
         return kv1.second.size() < kv2.second.size();
     });
-    for (char ch : nums)
-        if (!children.emplace_back(*this).make_move(p, ch))
+    for (int comb_id : comb_ids)
+        if (!children.emplace_back(*this).make_move(area_id, comb_id))
             children.pop_back();
 }
 
