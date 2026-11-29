@@ -282,7 +282,7 @@ bool puz_state::make_move_cell(const Position& p, char ch)
             if (nums.empty())
                 return false;
             if (nums.size() == 1)
-                if (char& ch2 = cells(p); ch2 == PUZ_SPACE)
+                if (char& ch2 = cells(p2); ch2 == PUZ_SPACE)
                     ch2 = nums[0], ++m_distance;
         }
         return true;
