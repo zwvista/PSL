@@ -202,7 +202,9 @@ struct puz_state
     // solve_puzzle interface
     bool is_goal_state() const { return get_heuristic() == 0; }
     void gen_children(list<puz_state>& children) const;
-    unsigned int get_heuristic() const { return m_matches.size(); }
+    unsigned int get_heuristic() const {
+        return m_matches.size() + boost::count(m_cells, PUZ_SPACE);
+    }
     unsigned int get_distance(const puz_state& child) const { return child.m_distance; }
     void dump_move(ostream& out) const {}
     ostream& dump(ostream& out) const;
@@ -255,8 +257,11 @@ void puz_state::make_move2(int area_id, int move_id)
     for (int i = 0; i < rng.size(); ++i) {
         auto& p = rng[i];
         char ch = comb[i];
-        cells(p) = ch;
-        m_pos2nums[p] = {ch};
+        if (char& ch2 = cells(p); ch2 == PUZ_SPACE) {
+            ch2 = ch;
+            m_pos2nums[p] = {ch};
+            ++m_distance;
+        }
         for (auto& os : offset) {
             auto p2 = p + os;
             if (auto it = m_pos2nums.find(p2); it != m_pos2nums.end())
