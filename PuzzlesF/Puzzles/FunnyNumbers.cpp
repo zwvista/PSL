@@ -253,11 +253,14 @@ puz_state::puz_state(const puz_game& g)
 
 int puz_state::find_matches(bool init)
 {
+    bool changed = false;
     for (auto& [area_id, comb_ids] : m_matches) {
         auto& [rng, combs] = m_game->m_area2move.at(area_id);
+        int sz1 = comb_ids.size();
 
         for (int i = 0; i < rng.size(); ++i) {
             auto& nums = m_pos2nums.at(rng[i]);
+            int sz2 = nums.size();
             boost::remove_erase_if(comb_ids, [&](int id) {
                 return boost::algorithm::none_of_equal(nums, combs[id][i]);
             });
@@ -266,6 +269,8 @@ int puz_state::find_matches(bool init)
                     return ch == combs[id][i];
                 });
             });
+            if (sz1 != comb_ids.size() || sz2 != nums.size())
+                changed = true;
         }
 
         if (!init)
@@ -276,7 +281,7 @@ int puz_state::find_matches(bool init)
                 return make_move2(area_id, comb_ids[0]) ? 1 : 0;
             }
     }
-    return 2;
+    return changed ? 1 : 2;
 }
 
 bool puz_state::make_move_cell(const Position& p, char ch)
