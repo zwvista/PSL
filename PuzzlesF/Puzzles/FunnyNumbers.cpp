@@ -154,8 +154,11 @@ puz_game::puz_game(const vector<string>& strs, const xml_node& level)
         });
 
         vector<vector<char>> nums2D;
-        for (auto& p2 : rng)
+        vector<int> indexes;
+        for (auto& p2 : rng) {
             nums2D.push_back(m_pos2nums.at(p2));
+            indexes.push_back(i < m_sidelen ? p2.second : p2.first);
+        }
 
         auto combs = [&] {
             auto& input = nums2D;
@@ -164,15 +167,17 @@ puz_game::puz_game(const vector<string>& strs, const xml_node& level)
 
             function<void(int)> backtrack = [&](int index) {
                 if (index == input.size()) {
-                    if (boost::accumulate(path, 0, [&](int acc, char ch2) {
-                        return acc + (ch2 - '0');
+                    if (boost::accumulate(path, 0, [&](int acc, char ch) {
+                        return acc + (ch - '0');
                     }) == sum)
                         combs.push_back(path);
                     return;
                 }
 
-                for (int num : input[index]) {
-                    path.push_back(num);
+                for (char ch : input[index]) {
+                    if (index > 0 && indexes[index] == indexes[index - 1] + 1 && ch == path.back())
+                        continue;
+                    path.push_back(ch);
                     backtrack(index + 1);
                     path.pop_back();
                 }
