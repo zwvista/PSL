@@ -26,7 +26,7 @@ constexpr auto offset2 = Position::WallsOffset4;
 struct puz_move
 {
     vector<Position> m_rng;
-    vector<char> m_comb;
+    vector<vector<char>> m_combs;
 };
 
 struct puz_game
@@ -40,7 +40,7 @@ struct puz_game
     set<Position> m_horz_walls, m_vert_walls;
     map<Position, vector<char>> m_pos2nums;
     string m_cells;
-    map<int, vector<puz_move>> m_area2moves;
+    map<int, puz_move> m_area2move;
 
     puz_game(const vector<string>& strs, const xml_node& level);
     bool is_valid(const Position& p) const {
@@ -181,22 +181,22 @@ puz_game::puz_game(const vector<string>& strs, const xml_node& level)
             backtrack(0);
             return combs;
         }();
-        for (auto& comb : combs)
-            m_area2moves[i].emplace_back(rng, comb);
+        m_area2move[i] = {rng, combs};
     }
 
     for (int i = m_sidelen * 2; i < m_areas.size(); ++i) {
         auto& rng = m_areas[i];
-        auto& moves = m_area2moves[i];
         vector<char> perm(rng.size());
         boost::iota(perm, '1');
         boost::remove_erase_if(rng, [&](const Position& p2) {
             char ch = cells(p2);
             return ch == PUZ_SPACE ? false : (boost::remove_erase(perm, ch), true);
         });
+        vector<vector<char>> perms;
         do
-            moves.emplace_back(rng, perm);
+            perms.push_back(perm);
         while (boost::next_permutation(perm));
+        m_area2move[i] = {rng, perms};
     }
 }
 
@@ -213,8 +213,8 @@ struct puz_state
         return p.first >= 0 && p.first < sidelen() && p.second >= 0 && p.second < sidelen();
     }
     bool make_move_cell(const Position& p, char ch);
-    bool make_move2(int area_id, int move_id);
-    bool make_move(int area_id, int move_id);
+    bool make_move2(int area_id, int comb_id);
+    bool make_move(int area_id, int comb_id);
     int find_matches(bool init);
 
     // solve_puzzle interface
@@ -237,33 +237,38 @@ struct puz_state
 puz_state::puz_state(const puz_game& g)
 : m_game(&g), m_cells(g.m_cells), m_pos2nums(g.m_pos2nums)
 {
-    for (auto& [area_id, moves] : g.m_area2moves)
-        for (int i = 0; i < moves.size(); ++i)
+    for (auto& [area_id, move] : g.m_area2move) {
+        auto& [rng, combs] = move;
+        for (int i = 0; i < combs.size(); ++i)
             m_matches[area_id].push_back(i);
+    }
 
     find_matches(true);
 }
 
 int puz_state::find_matches(bool init)
 {
-    for (auto& [area_id, move_ids] : m_matches) {
-        auto& moves = m_game->m_area2moves.at(area_id);
+    for (auto& [area_id, comb_ids] : m_matches) {
+        auto& [rng, combs] = m_game->m_area2move.at(area_id);
 
-        boost::remove_erase_if(move_ids, [&](int id) {
-            auto& [rng, comb] = moves[id];
-            for (int i = 0; i < rng.size(); ++i)
-                if (auto& nums = m_pos2nums.at(rng[i]);
-                    boost::algorithm::none_of_equal(nums, comb[i]))
-                    return true;
-            return false;
-        });
+        for (int i = 0; i < rng.size(); ++i) {
+            auto& nums = m_pos2nums.at(rng[i]);
+            boost::remove_erase_if(comb_ids, [&](int id) {
+                return boost::algorithm::none_of_equal(nums, combs[id][i]);
+            });
+            boost::remove_erase_if(nums, [&](char ch) {
+                return boost::algorithm::none_of(comb_ids, [&](int id) {
+                    return ch == combs[id][i];
+                });
+            });
+        }
 
         if (!init)
-            switch (move_ids.size()) {
+            switch (comb_ids.size()) {
             case 0:
                 return 0;
             case 1:
-                return make_move2(area_id, move_ids[0]) ? 1 : 0;
+                return make_move2(area_id, comb_ids[0]) ? 1 : 0;
             }
     }
     return 2;
@@ -297,9 +302,10 @@ bool puz_state::make_move_cell(const Position& p, char ch)
     return true;
 }
 
-bool puz_state::make_move2(int area_id, int move_id)
+bool puz_state::make_move2(int area_id, int comb_id)
 {
-    auto& [rng, comb] = m_game->m_area2moves.at(area_id)[move_id];
+    auto& [rng, combs] = m_game->m_area2move.at(area_id);
+    auto& comb = combs[comb_id];
     for (int i = 0; i < rng.size(); ++i)
         if (!make_move_cell(rng[i], comb[i]))
             return false;
@@ -308,10 +314,10 @@ bool puz_state::make_move2(int area_id, int move_id)
     return true;
 }
 
-bool puz_state::make_move(int area_id, int move_id)
+bool puz_state::make_move(int area_id, int comb_id)
 {
     m_distance = 0;
-    if (!make_move2(area_id, move_id))
+    if (!make_move2(area_id, comb_id))
         return false;
     int m;
     while ((m = find_matches(false)) == 1);
