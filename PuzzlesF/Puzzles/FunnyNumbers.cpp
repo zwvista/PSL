@@ -259,7 +259,8 @@ int puz_state::find_matches(bool init)
         int sz1 = comb_ids.size();
 
         for (int i = 0; i < rng.size(); ++i) {
-            auto& nums = m_pos2nums.at(rng[i]);
+            auto& p = rng[i];
+            auto& nums = m_pos2nums.at(p);
             int sz2 = nums.size();
             boost::remove_erase_if(comb_ids, [&](int id) {
                 return boost::algorithm::none_of_equal(nums, combs[id][i]);
@@ -271,6 +272,15 @@ int puz_state::find_matches(bool init)
             });
             if (sz1 != comb_ids.size() || sz2 != nums.size())
                 changed = true;
+
+            if (!init)
+                switch (nums.size()) {
+                case 0:
+                    return 0;
+                case 1:
+                    if (cells(p) == PUZ_SPACE)
+                        return make_move_cell(p, nums[0]) ? 1 : 0;
+                }
         }
 
         if (!init)
