@@ -116,6 +116,7 @@
 		8CA2402B1EB479B90055D6B1 /* Futoshiki.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = Futoshiki.cpp; sourceTree = "<group>"; };
 		8CA2402C1EB479B90055D6B1 /* Futoshiki.txt */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = Futoshiki.txt; sourceTree = "<group>"; };
 		8CA2402D1EB479B90055D6B1 /* Futoshiki.xml */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xml; path = Futoshiki.xml; sourceTree = "<group>"; };
+		8CCC962E30C4E91D0027C627 /* FunnyNumbers2.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = FunnyNumbers2.txt; sourceTree = "<group>"; };
 		95406C36255FA1B600C87A0D /* FencingSheep.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = FencingSheep.txt; sourceTree = "<group>"; };
 		95406C37255FA1B600C87A0D /* FencingSheep.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = FencingSheep.cpp; sourceTree = "<group>"; };
 		95406C38255FA1B600C87A0D /* FencingSheep.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = FencingSheep.xml; sourceTree = "<group>"; };
@@ -225,6 +226,7 @@
 				8C689D362E08C2E500A2BCCC /* FunnyNumbers.cpp */,
 				8C689D372E08C2E500A2BCCC /* FunnyNumbers.txt */,
 				8C689D382E08C2E500A2BCCC /* FunnyNumbers.xml */,
+				8CCC962E30C4E91D0027C627 /* FunnyNumbers2.txt */,
 				8CA240281EB479B90055D6B1 /* FussyWaiter.cpp */,
 				8CA240291EB479B90055D6B1 /* FussyWaiter.txt */,
 				8CA2402A1EB479B90055D6B1 /* FussyWaiter.xml */,

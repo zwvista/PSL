@@ -400,5 +400,5 @@ void solve_puz_FunnyNumbers()
 {
     using namespace puzzles::FunnyNumbers;
     solve_puzzle<puz_game, puz_state, puz_solver_astar<puz_state>>(
-        "Puzzles/FunnyNumbers.xml", "Puzzles/FunnyNumbers.txt", solution_format::GOAL_STATE_ONLY);
+        "Puzzles/FunnyNumbers.xml", "Puzzles/FunnyNumbers2.txt", solution_format::GOAL_STATE_ONLY);
 }
